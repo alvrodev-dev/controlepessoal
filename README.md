@@ -66,6 +66,8 @@ O `index.html` carrega `@supabase/supabase-js` 2.121.0 via jsDelivr, com integri
 
 ## Estrutura e validação
 
+Na publicação de uma nova versão, atualize em conjunto os parâmetros de versão dos cinco scripts locais em `index.html`. Se a página permanecer em “Conectando…”, confirme a conclusão do workflow do Pages e recarregue com Ctrl + F5. Não limpe o armazenamento do navegador antes de migrar os dados antigos. A versão 3.0.1 verifica as dependências antes de iniciar o Auth e oferece nova tentativa após 20 segundos.
+
 | Objeto | Responsabilidade |
 | --- | --- |
 | `areas` | Identidade visual e ordem |

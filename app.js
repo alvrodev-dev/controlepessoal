@@ -10,12 +10,12 @@ const form = $('#form');
 const actions = $('#actions');
 const alarm = $('#alert');
 let data;
-let day = today();
-let week = monday(day);
-let areaId = HOME;
+let day;
+let week;
+let areaId;
 let filter = 'all';
 let noticeTimeout;
-let store;
+let store = null;
 let actionGoal;
 let lastSecond;
 
@@ -868,5 +868,10 @@ function setup() {
   window.addEventListener('pageshow', tick);
 }
 
-setup();
-setInterval(tick, 500);
+function startDashboard() {
+  day = today();
+  week = monday(day);
+  areaId = HOME;
+  setup();
+  setInterval(tick, 500);
+}

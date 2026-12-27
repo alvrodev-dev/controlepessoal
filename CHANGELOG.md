@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 3.0.1 — 27/12/2026
+
+- Inicialização coordenada do painel e do Auth após o carregamento e a validação das dependências. A ausência de HOME não interrompe mais a declaração de store.
+- URLs versionadas dos scripts locais e opção de tentar novamente se a inicialização falhar ou ultrapassar 20 segundos.
+
 ## 3.0.0 — 27/12/2026
 
 ### Áreas e planejamento

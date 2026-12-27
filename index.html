@@ -8,13 +8,26 @@
   <title>Projeto 2031</title>
   <link rel="icon" href="./assets/aj.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
-  <script defer src="./config.js"></script>
+  <script>
+    // Independente dos scripts externos, inclusive quando o CDN não responde.
+    function startupFailure() {
+      clearTimeout(startupTimeout);
+      document.getElementById('access-status').textContent = navigator.onLine
+        ? 'Não foi possível iniciar. Verifique a conexão e recarregue a página com Ctrl + F5.'
+        : 'Sem internet. Reconecte-se e tente novamente.';
+      const retry = document.getElementById('retry');
+      retry.hidden = false;
+      retry.onclick = () => location.reload();
+    }
+    const startupTimeout = setTimeout(startupFailure, 20000);
+  </script>
+  <script defer src="./config.js?v=3.0.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
     integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-  <script defer src="./model.js"></script>
-  <script defer src="./cloud.js"></script>
-  <script defer src="./app.js"></script>
-  <script defer src="./auth.js"></script>
+  <script defer src="./model.js?v=3.0.1"></script>
+  <script defer src="./cloud.js?v=3.0.1"></script>
+  <script defer src="./app.js?v=3.0.1"></script>
+  <script defer src="./auth.js?v=3.0.1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -189,5 +202,20 @@
   </div>
   <div id="notice" role="status"></div>
   <audio id="alert" preload="auto" src="./assets/alerta.wav"></audio>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        if (typeof SUPABASE_CONFIG !== 'object' || typeof HOME !== 'string' ||
+            typeof AccountStore !== 'function' || typeof startDashboard !== 'function' ||
+            typeof connect !== 'function' || !validData(initialData())) {
+          return startupFailure();
+        }
+        startDashboard();
+        connect();
+      } catch {
+        startupFailure();
+      }
+    }, { once: true });
+  </script>
 </body>
 </html>

@@ -5,10 +5,11 @@ let authMode = 'login';
 let recovering = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery';
 let signedInUser;
 let authEvent = 0;
-const loginForm = $('#auth-form');
-const accessStatus = $('#access-status');
+const loginForm = document.getElementById('auth-form');
+const accessStatus = document.getElementById('access-status');
 
 function showAccess(message, retry = false) {
+  clearTimeout(startupTimeout);
   closeDashboard();
   loginForm.hidden = true;
   $('#password').value = '';
@@ -119,20 +120,23 @@ function connect() {
     if (event === 'PASSWORD_RECOVERY') recovering = true;
     const current = ++authEvent;
     setTimeout(() => {
-      if (current === authEvent) sessionChanged(event, session);
+      if (current !== authEvent) return;
+      try {
+        sessionChanged(event, session);
+      } catch {
+        startupFailure();
+      }
     }, 0);
   });
+  $('#recover').onclick = () => showLogin(authMode === 'login' ? 'recover' : 'login');
+  $('#logout').onclick = $('#exit-access').onclick = logout;
+  $('#retry').onclick = () => location.reload();
+  window.addEventListener('offline', unavailable);
+  window.addEventListener('online', () => location.reload());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && store?.revision) refresh();
+  });
+  setInterval(() => {
+    if (store?.revision && !store.live && !document.hidden) refresh();
+  }, 30000);
 }
-
-$('#recover').onclick = () => showLogin(authMode === 'login' ? 'recover' : 'login');
-$('#logout').onclick = $('#exit-access').onclick = logout;
-$('#retry').onclick = () => location.reload();
-window.addEventListener('offline', unavailable);
-window.addEventListener('online', () => location.reload());
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && store?.revision) refresh();
-});
-setInterval(() => {
-  if (store?.revision && !store.live && !document.hidden) refresh();
-}, 30000);
-connect();
