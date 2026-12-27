@@ -50,8 +50,12 @@ class AccountStore {
     }
     if (!validData(result?.document) || !Number.isSafeInteger(result.revision) ||
         result.revision < 1 || typeof result.migrated !== 'boolean') throw new Error('Resposta inválida.');
+    this.supportsStartTime = result.supportsStartTime === true;
     this.supportsRecurrence = result.supportsRecurrence === true;
-    for (const goal of result.document.goals) if (goal.recurrence === null) delete goal.recurrence;
+    for (const goal of result.document.goals) {
+      if (goal.recurrence === null) delete goal.recurrence;
+      if (goal.startTime === null) delete goal.startTime;
+    }
     return result;
   }
 

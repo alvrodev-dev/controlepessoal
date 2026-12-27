@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 3.1.1
+
+- Horário de início opcional em metas únicas e recorrentes, preservado nas transferências e backups. Reaplique o `supabase/schema.sql` para adicionar `goals.start_time` e atualizar as funções de leitura e gravação.
+
 ## 3.1.0
 
 - Repetição semanal em todos os dias, de segunda a sexta ou em dias escolhidos. Cada ocorrência tem conclusão, Pomodoro e horas próprios.

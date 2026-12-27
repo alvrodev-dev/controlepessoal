@@ -14,6 +14,15 @@ for (const file of ['model.js', 'cloud.js']) {
 const week = '2026-12-21';
 const minute = 60000;
 
+test('horário opcional permanece no backup e na transferência semanal', () => {
+  const data = load();
+  data.goals[0].startTime = '07:30';
+  model.transferGoals(data, data.goals);
+  assert.equal(load(data).goals[1].startTime, '07:30');
+  data.goals[0].startTime = '24:01';
+  assert.throws(() => load(data));
+});
+
 test('recorrências repetem sem duplicar, com conclusão e tempo independentes', () => {
   for (const [days, total] of [[127, 7], [31, 5], [21, 3]]) {
     const data = load();

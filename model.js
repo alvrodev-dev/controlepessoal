@@ -220,7 +220,7 @@ function readData(raw) {
     settings: fields(data.settings, ['focus', 'short', 'long', 'sound']),
     timer: fields(data.timer, ['mode', 'cycle', 'duration', 'elapsed', 'started', 'areaId', 'goalId', 'week']),
     areas: data.areas.map(a => fields(a, ['id', 'name', 'icon', 'color', 'targets'])),
-    goals: data.goals.map(g => fields(g, ['id', 'areaId', 'week', 'title', 'priority', 'minutes', 'start', 'due', 'done', 'forwarded', 'recurrence'])),
+    goals: data.goals.map(g => fields(g, ['id', 'areaId', 'week', 'title', 'priority', 'minutes', 'start', 'due', 'done', 'forwarded', 'recurrence', 'startTime'])),
     sessions: data.sessions.map(s => fields(s, ['id', 'areaId', 'week', 'goalId', 'kind', 'ms', 'at']))
   };
 }
@@ -274,6 +274,7 @@ function validData(data, legacy = false) {
         !date(g.start) || !date(g.due) || g.due < g.start ||
         typeof g.priority !== 'string' || !Object.hasOwn(PRIORITIES, g.priority) || !integer(g.minutes, 0, 10080) ||
         typeof g.done !== 'boolean' || typeof g.forwarded !== 'boolean') return false;
+    if (g.startTime !== undefined && (typeof g.startTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(g.startTime))) return false;
     const rule = g.recurrence;
     if (rule != null && (!record(rule) || !validId(rule.id) || !integer(rule.days, 1, 127)
         || !date(rule.from) || rule.from > g.start || g.start !== g.due || monday(g.start) !== g.week

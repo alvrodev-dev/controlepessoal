@@ -215,6 +215,7 @@ function goalRow(goal, days = []) {
     <div class="goal-body">
       <button class="goal-name" data-action="edit" title="Editar meta">${title}</button>
       <div class="meta">
+        ${goal.startTime ? `<span title="Horário de início">${icon('clock')}${goal.startTime}</span>` : ''}
         <span class="deadline" title="${dates}">${icon(goal.done ? 'check' : goal.forwarded ? 'move' : 'calendar')}${label}</span>
         <span class="${goal.priority}" title="Prioridade">${icon('flag')}${PRIORITIES[goal.priority]}</span>
         <span title="Tempo dedicado / estimado">${icon('clock')}${days.length ? DAYS[daysIndex(goal)] + ' · ' : ''}<span class="goal-time"></span></span>
@@ -524,7 +525,10 @@ function editGoal(goal) {
       <label>Início<input type="date" name="start" value="${start}" min="0001-01-01" max="9999-12-31" required></label>
       <label>Prazo<input type="date" name="due" value="${end}" min="0001-01-01" max="9999-12-31" required></label>
     </div>
-    <label>Prioridade<select name="priority">${priorities}</select></label>
+    <div class="fields">
+      <label>Horário de início<input type="time" name="startTime" value="${goal?.startTime || ''}"></label>
+      <label>Prioridade<select name="priority">${priorities}</select></label>
+    </div>
     <div class="label">Tempo estimado${timeFields(goal?.minutes)}</div>`,
     goal ? 'Salvar alterações' : 'Adicionar meta', fields => {
       const title = fields.title.trim();
@@ -534,9 +538,10 @@ function editGoal(goal) {
       if (mask && !store.supportsRecurrence) return 'Execute o schema.sql atualizado no Supabase e recarregue a página.';
       if (!mask && fields.start > fields.due) return 'O prazo deve ser igual ou posterior ao início.';
       if (getMinutes(fields) > 10080) return 'O tempo máximo é de 168 horas.';
-      const changes = { title, start: fields.start, due: fields.due, priority: fields.priority, minutes: getMinutes(fields) };
+      if (fields.startTime && !store.supportsStartTime) return 'Atualize o schema.sql no Supabase para salvar o horário de início.';
+      const changes = { title, startTime: fields.startTime || undefined, start: fields.start, due: fields.due, priority: fields.priority, minutes: getMinutes(fields) };
       if (rule) {
-        for (const item of seriesOf(data, goal)) Object.assign(item, { title, priority: changes.priority, minutes: changes.minutes });
+        for (const item of seriesOf(data, goal)) Object.assign(item, { title, startTime: changes.startTime, priority: changes.priority, minutes: changes.minutes });
       } else if (mask) {
         const first = DAYS.findIndex((_, i) => mask & (1 << i));
         const date = shiftDate(week, first);
@@ -721,6 +726,10 @@ async function importBackup(file, local = false) {
       return;
     }
     backup = readData(raw);
+    if (!store.supportsStartTime && backup.goals.some(g => g.startTime)) {
+      $('.error').textContent = 'Atualize o schema.sql antes de importar metas com horário de início.';
+      return;
+    }
     if (!store.supportsRecurrence && backup.goals.some(g => g.recurrence)) {
       $('.error').textContent = 'Atualize o schema.sql no Supabase antes de importar metas recorrentes.';
       return;
