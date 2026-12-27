@@ -75,6 +75,30 @@ function initialData() {
 }
 
 // Mudar de área preserva a mesma meta. Transferir de semana cria uma nova ocorrência.
+const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'S?b', 'Dom'];
+
+function seriesOf(data, goal) {
+  return goal.recurrence ? data.goals.filter(g => g.recurrence?.id === goal.recurrence.id) : [goal];
+}
+
+// Cada data tem um ID pr?prio para manter os v?nculos do timer e das sess?es.
+function expandWeek(data, week) {
+  const templates = new Map();
+  const existing = new Set();
+  for (const g of data.goals) {
+    if (!g.recurrence) continue;
+    templates.set(g.recurrence.id, g);
+    existing.add(g.recurrence.id + g.start);
+  }
+  for (const [key, g] of templates) {
+    DAYS.forEach((_, i) => {
+      const date = shiftDate(week, i);
+      if (date < g.recurrence.from || !(g.recurrence.days & (1 << i)) || existing.has(key + date)) return;
+      data.goals.push({ ...g, id: id(), week, start: date, due: date, done: false });
+    });
+  }
+}
+
 function moveGoal(data, goal, areaId) {
   goal.areaId = areaId;
   for (const session of data.sessions) {
@@ -94,7 +118,7 @@ function removeArea(data, areaId) {
 }
 
 function transferGoals(data, goals) {
-  for (const goal of goals.filter(pending)) {
+  for (const goal of goals.filter(g => !g.recurrence && pending(g))) {
     data.goals.push({
       ...goal, id: id(), week: shiftDate(goal.week, 7),
       start: shiftDate(goal.start, 7), due: shiftDate(goal.due, 7)
@@ -196,7 +220,7 @@ function readData(raw) {
     settings: fields(data.settings, ['focus', 'short', 'long', 'sound']),
     timer: fields(data.timer, ['mode', 'cycle', 'duration', 'elapsed', 'started', 'areaId', 'goalId', 'week']),
     areas: data.areas.map(a => fields(a, ['id', 'name', 'icon', 'color', 'targets'])),
-    goals: data.goals.map(g => fields(g, ['id', 'areaId', 'week', 'title', 'priority', 'minutes', 'start', 'due', 'done', 'forwarded'])),
+    goals: data.goals.map(g => fields(g, ['id', 'areaId', 'week', 'title', 'priority', 'minutes', 'start', 'due', 'done', 'forwarded', 'recurrence'])),
     sessions: data.sessions.map(s => fields(s, ['id', 'areaId', 'week', 'goalId', 'kind', 'ms', 'at']))
   };
 }
@@ -250,6 +274,10 @@ function validData(data, legacy = false) {
         !date(g.start) || !date(g.due) || g.due < g.start ||
         typeof g.priority !== 'string' || !Object.hasOwn(PRIORITIES, g.priority) || !integer(g.minutes, 0, 10080) ||
         typeof g.done !== 'boolean' || typeof g.forwarded !== 'boolean') return false;
+    const rule = g.recurrence;
+    if (rule != null && (!record(rule) || !validId(rule.id) || !integer(rule.days, 1, 127)
+        || !date(rule.from) || rule.from > g.start || g.start !== g.due || monday(g.start) !== g.week
+        || g.forwarded || !(rule.days & (1 << ((new Date(g.start).getUTCDay() + 6) % 7))))) return false;
     ids.set(g.id, g);
   }
   const linked = item => item.goalId === null ||

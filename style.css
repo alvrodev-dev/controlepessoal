@@ -464,3 +464,8 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+.daily { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 9px; }
+.daily button { min-width: 36px; padding: 5px; font-size: 11px; color: var(--soft); background: var(--hover); }
+.daily button[aria-pressed=true] { background: #073451; color: var(--accent); }
+.daily button:disabled { opacity: .35; }
+#repeat-days { display: flex; gap: 12px; flex-wrap: wrap; }

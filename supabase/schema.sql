@@ -50,6 +50,11 @@ create table if not exists public.goals (
   foreign key (user_id, area_id, week_start)
     references public.weekly_history(user_id, area_id, week_start) on delete cascade
 );
+alter table public.goals add column if not exists recurrence jsonb
+  check (recurrence is null or (jsonb_typeof(recurrence) = 'object'
+    and recurrence ?& array['id','days','from'] and (recurrence->>'days')::int between 1 and 127));
+create unique index if not exists goals_series_day_idx
+  on public.goals(user_id, (recurrence->>'id'), start_date) where recurrence is not null;
 create index if not exists goals_week_idx on public.goals(user_id, area_id, week_start, due_date);
 
 -- As chaves diferíveis permitem mover a meta e seus registros na mesma transação.
@@ -152,7 +157,7 @@ $$;
 create or replace function public.p2031_read(account_id uuid)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   select jsonb_build_object(
-    'revision', u.revision, 'migrated', u.migrated_at is not null,
+    'supportsRecurrence', true, 'revision', u.revision, 'migrated', u.migrated_at is not null,
     'document', jsonb_build_object(
       'version', 3,
       'settings', jsonb_build_object('focus', u.focus, 'short', u.short, 'long', u.long, 'sound', u.sound),
@@ -170,7 +175,7 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
       'goals', coalesce((
         select jsonb_agg(jsonb_build_object(
           'id', g.id, 'areaId', g.area_id, 'week', g.week_start, 'title', g.title, 'priority', g.priority,
-          'minutes', g.minutes, 'start', g.start_date, 'due', g.due_date, 'done', g.done, 'forwarded', g.forwarded
+          'minutes', g.minutes, 'start', g.start_date, 'due', g.due_date, 'done', g.done, 'forwarded', g.forwarded, 'recurrence', g.recurrence
         ) order by g.created_at, g.id) from public.goals g where g.user_id = u.user_id
       ), '[]'::jsonb),
       'sessions', coalesce((
@@ -253,14 +258,14 @@ begin
     where item->>'areaId' is not null
   on conflict (user_id,area_id,week_start) do nothing;
 
-  insert into public.goals(user_id,id,area_id,week_start,title,priority,minutes,start_date,due_date,done,forwarded)
-    select owner_id, g.id, g."areaId", g.week, g.title, g.priority, g.minutes, g."start", g.due, g.done, g.forwarded
+  insert into public.goals(user_id,id,area_id,week_start,title,priority,minutes,start_date,due_date,done,forwarded,recurrence)
+    select owner_id, g.id, g."areaId", g.week, g.title, g.priority, g.minutes, g."start", g.due, g.done, g.forwarded, g.recurrence
     from jsonb_to_recordset(changes->'goals') g(id uuid, "areaId" uuid, week date, title text,
-      priority text, minutes integer, "start" date, due date, done boolean, forwarded boolean)
+      priority text, minutes integer, "start" date, due date, done boolean, forwarded boolean, recurrence jsonb)
   on conflict (user_id,id) do update set
     area_id = excluded.area_id, week_start = excluded.week_start, title = excluded.title,
     priority = excluded.priority, minutes = excluded.minutes, start_date = excluded.start_date,
-    due_date = excluded.due_date, done = excluded.done, forwarded = excluded.forwarded;
+    due_date = excluded.due_date, done = excluded.done, forwarded = excluded.forwarded, recurrence = excluded.recurrence;
 
   insert into public.study_records(user_id,id,area_id,week_start,goal_id,duration_ms,recorded_ms)
     select owner_id, s.id, s."areaId", s.week, s."goalId", s.ms, s."at"

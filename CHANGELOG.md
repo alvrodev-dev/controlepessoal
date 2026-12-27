@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 3.1.0
+
+- Repetição semanal em todos os dias, de segunda a sexta ou em dias escolhidos. Cada ocorrência tem conclusão, Pomodoro e horas próprios.
+- Reaplique o arquivo `supabase/schema.sql` para habilitar a recorrência.
+
 ## 3.0.1 — 27/12/2026
 
 - Inicialização coordenada do painel e do Auth após o carregamento e a validação das dependências. A ausência de HOME não interrompe mais a declaração de store.

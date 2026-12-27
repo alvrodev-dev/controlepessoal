@@ -58,6 +58,8 @@ O `index.html` carrega `@supabase/supabase-js` 2.121.0 via jsDelivr, com integri
 
 ## Uso diário
 
+**Metas recorrentes** — execute o `supabase/schema.sql` atualizado no SQL Editor e recarregue o painel. Em **Nova meta → Repetição**, escolha todos os dias, dias úteis ou dias personalizados. A semana selecionada inteira entra no planejamento e a série continua automaticamente. Cada botão marca um dia e cada dia conta no progresso. Escolha o dia pelo nome no Pomodoro ou no registro manual. Editar ou mover afeta a série inteira. A opção de excluir permite encerrar a repetição preservando os dias anteriores, concluídos ou com tempo registrado.
+
 - A primeira área é **Projeto 2031**, fixa e protegida contra exclusão. **5º BI AMV** e **Espiritual** começam vazias. Use **+** para criar uma área e o lápis na barra para editar nome, ícone, cor e posição. Excluir uma aba remove seus registros de todas as semanas, mediante confirmação. Em telas pequenas, deslize a barra. Pelo teclado use as setas, Home e End.
 - A navegação semanal é comum às abas. Cada área mantém suas metas, horários, prazos, prioridades e histórico. O lápis em **Horas de estudo** altera o objetivo daquela semana, inicialmente 6 horas. Use **Registrar tempo** para lançamentos manuais. O contador de sessões abre o histórico.
 - Clique no título para editar, na caixa para concluir ou reabrir e em **⋯ → Mover para outra aba** para levar a meta e seus registros à área de destino. **Transferir de semana** cria uma nova ocorrência sete dias adiante e preserva o tempo na semana de origem. **Transferir** faz isso com as pendências da aba atual.

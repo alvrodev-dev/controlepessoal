@@ -193,7 +193,7 @@ function selectArea(id) {
   $('#areas [aria-selected=true]').focus({ preventScroll: true });
 }
 
-function goalRow(goal) {
+function goalRow(goal, days = []) {
   const [status, label] = deadline(goal, day);
   const title = escapeText(goal.title);
   const checking = goal.done ? 'Reabrir' : 'Concluir';
@@ -201,9 +201,15 @@ function goalRow(goal) {
   const linked = goal.id === data.timer.goalId && data.timer.mode === 'focus';
   const playing = linked && data.timer.started !== null;
   const quickAction = playing ? 'Pausar foco' : linked && active(data.timer) ? 'Continuar foco' : 'Iniciar foco';
+  const strip = days.length ? '<div class="daily">' + DAYS.map((label, i) => {
+    const item = days.find(g => g.start === shiftDate(week, i));
+    return item ? `<button data-action="check" data-day="${item.id}" aria-pressed="${item.done}"
+      aria-label="${label} ${title}" title="${item.start}">${item.done ? '✓ ' : ''}${label}</button>`
+      : `<button disabled>${label}</button>`;
+  }).join('') + '</div>' : '';
   return `<li class="goal ${status}" data-id="${goal.id}">
     <button class="check" role="checkbox" aria-checked="${goal.done}" aria-label="${checking} ${title}"
-      data-action="check" ${goal.forwarded ? 'disabled' : ''}>
+      data-action="check" ${days.length ? 'hidden' : ''} ${goal.forwarded ? 'disabled' : ''}>
       <span>${icon('check')}</span>
     </button>
     <div class="goal-body">
@@ -211,8 +217,9 @@ function goalRow(goal) {
       <div class="meta">
         <span class="deadline" title="${dates}">${icon(goal.done ? 'check' : goal.forwarded ? 'move' : 'calendar')}${label}</span>
         <span class="${goal.priority}" title="Prioridade">${icon('flag')}${PRIORITIES[goal.priority]}</span>
-        <span title="Tempo dedicado / estimado">${icon('clock')}<span class="goal-time"></span></span>
+        <span title="Tempo dedicado / estimado">${icon('clock')}${days.length ? DAYS[daysIndex(goal)] + ' · ' : ''}<span class="goal-time"></span></span>
       </div>
+      ${strip}
     </div>
     <div class="goal-actions">
       ${pending(goal) ? `<button class="icon-btn quick${linked ? ' active' : ''}" data-action="focus"
@@ -226,7 +233,7 @@ function renderGoals(goals) {
   const done = goals.filter(g => g.done).length;
   $('#goal-count').innerHTML = `<b>${done} de ${goals.length}</b> concluídas`;
   progress('goal', done, goals.length || 1);
-  $('#transfer').disabled = !goals.some(pending);
+  $('#transfer').disabled = !goals.some(g => !g.recurrence && pending(g));
   const matches = {
     all: () => true, pending, done: g => g.done, late: g => pending(g) && g.due < day
   };
@@ -237,7 +244,19 @@ function renderGoals(goals) {
     all: 'Nenhuma meta nesta semana.', pending: 'Nenhuma meta pendente.',
     done: 'Nenhuma meta concluída.', late: 'Nenhuma meta atrasada.'
   };
-  $('#goal-list').innerHTML = goals.filter(matches[filter]).map(goalRow).join('')
+  const groups = new Map();
+  for (const g of goals) {
+    const key = g.recurrence?.id || g.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(g);
+  }
+  $('#goal-list').innerHTML = [...groups.values()].map(group => {
+    const visible = group.filter(matches[filter]);
+    if (!visible.length) return '';
+    const goal = visible.find(g => g.id === data.timer.goalId && pending(g))
+      || visible.find(g => g.start === day && pending(g)) || visible.find(g => pending(g) && g.start > day) || visible[0];
+    return goalRow(goal, goal.recurrence ? group : []);
+  }).join('')
     || `<li class="empty">${empty[filter]}</li>`;
 }
 
@@ -263,9 +282,12 @@ function renderHours(goals = weekGoals()) {
   }
 }
 
+const daysIndex = g => (new Date(g.start).getUTCDay() + 6) % 7;
+const goalLabel = g => g.recurrence ? DAYS[daysIndex(g)] + ' · ' + g.title : g.title;
+
 function options(goals, placeholder, selected) {
   return `<option value="">${placeholder}</option>` + goals.map(g =>
-    `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${escapeText(g.title)}</option>`).join('');
+    `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${escapeText(goalLabel(g))}</option>`).join('');
 }
 
 function renderTimer(goals) {
@@ -309,6 +331,7 @@ function renderClock() {
 }
 
 function render() {
+  expandWeek(data, week);
   const goals = weekGoals();
   $('#range').textContent = rangeLabel(week);
   renderGoals(goals);
@@ -481,6 +504,7 @@ function deleteArea(area) {
 }
 
 function editGoal(goal) {
+  const rule = goal?.recurrence;
   const start = goal?.start || (monday(day) === week ? day : week);
   const end = goal?.due || shiftDate(week, 6);
   const priority = goal?.priority || 'medium';
@@ -489,7 +513,14 @@ function editGoal(goal) {
   modal(goal ? 'Editar meta' : 'Nova meta', `
     <label>Nome da meta<input name="title" maxlength="180" placeholder="O que você quer concluir?"
       value="${escapeText(goal?.title || '')}" required></label>
-    <div class="fields dates">
+    ${rule ? '<p>Alterações na série valem para todos os dias. A repetição continua nas próximas semanas.</p>' :
+      goal?.forwarded ? '' : `<label>Repetição<select name="repeat">
+        <option value="0">Uma única vez</option><option value="127">Todos os dias</option>
+        <option value="31">Segunda a sexta</option><option value="custom">Dias personalizados</option>
+      </select></label>
+      <div id="repeat-days" hidden>${DAYS.map((d,i) => `<label class="check-line"><input type="checkbox" name="weekday" value="${1 << i}">${d}</label>`).join('')}</div>
+      <p id="repeat-info" hidden>A partir da semana selecionada, inclusive nas próximas semanas. O tempo estimado vale por dia.</p>`}
+    <div class="fields dates" ${rule ? 'hidden' : ''}>
       <label>Início<input type="date" name="start" value="${start}" min="0001-01-01" max="9999-12-31" required></label>
       <label>Prazo<input type="date" name="due" value="${end}" min="0001-01-01" max="9999-12-31" required></label>
     </div>
@@ -498,19 +529,56 @@ function editGoal(goal) {
     goal ? 'Salvar alterações' : 'Adicionar meta', fields => {
       const title = fields.title.trim();
       if (!title) return 'Informe o nome da meta.';
-      if (fields.start > fields.due) return 'O prazo deve ser igual ou posterior ao início.';
+      const mask = fields.repeat === 'custom' ? new FormData(form).getAll('weekday').reduce((n,v) => n | Number(v), 0) : Number(fields.repeat || 0);
+      if (fields.repeat === 'custom' && !mask) return 'Escolha pelo menos um dia.';
+      if (mask && !store.supportsRecurrence) return 'Execute o schema.sql atualizado no Supabase e recarregue a página.';
+      if (!mask && fields.start > fields.due) return 'O prazo deve ser igual ou posterior ao início.';
       if (getMinutes(fields) > 10080) return 'O tempo máximo é de 168 horas.';
       const changes = { title, start: fields.start, due: fields.due, priority: fields.priority, minutes: getMinutes(fields) };
-      if (goal) Object.assign(goal, changes);
+      if (rule) {
+        for (const item of seriesOf(data, goal)) Object.assign(item, { title, priority: changes.priority, minutes: changes.minutes });
+      } else if (mask) {
+        const first = DAYS.findIndex((_, i) => mask & (1 << i));
+        const date = shiftDate(week, first);
+        const item = goal || { id: id(), areaId, week, done: false, forwarded: false };
+        Object.assign(item, changes, { start: date, due: date, recurrence: { id: id(), days: mask, from: week } });
+        if (!goal) data.goals.push(item);
+        expandWeek(data, week);
+        filter = 'all';
+      } else if (goal) Object.assign(goal, changes);
       else {
         data.goals.push({ ...changes, id: id(), areaId, week, done: false, forwarded: false });
         filter = 'all';
       }
       update();
     });
+  const repeat = form.elements.repeat;
+  if (repeat) repeat.onchange = () => {
+    const recurring = repeat.value !== '0';
+    $('#repeat-days').hidden = repeat.value !== 'custom';
+    $('#repeat-info').hidden = !recurring;
+    $('.dates').hidden = recurring;
+    for (const field of form.querySelectorAll('.dates input')) field.disabled = recurring;
+  };
 }
 
 function deleteGoal(goal) {
+  if (goal.recurrence) {
+    confirmAction('Encerrar repetição', 'Parar de repetir “' + goal.title + '”? Dias anteriores, concluídos ou com tempo registrado serão mantidos como metas individuais.',
+      'Encerrar', () => {
+        const seriesId = goal.recurrence.id;
+        const tracked = new Set(data.sessions.map(s => s.goalId));
+        tracked.add(data.timer.goalId);
+        data.goals = data.goals.filter(g => {
+          if (g.recurrence?.id !== seriesId) return true;
+          if (g.start >= day && !g.done && !tracked.has(g.id)) return false;
+          delete g.recurrence;
+          return true;
+        });
+        update();
+      }, true);
+    return;
+  }
   confirmAction('Excluir meta', 'Excluir “' + goal.title + '”? O tempo registrado continuará no total da semana.',
     'Excluir', () => {
       data.goals = data.goals.filter(g => g.id !== goal.id);
@@ -521,7 +589,7 @@ function deleteGoal(goal) {
 }
 
 function transfer(goals) {
-  const list = goals.filter(pending);
+  const list = goals.filter(g => pending(g) && !g.recurrence);
   if (!list.length) return;
   const to = shiftDate(week, 7);
   const what = list.length === 1 ? '“' + list[0].title + '”' : list.length + ' metas pendentes';
@@ -543,7 +611,7 @@ function moveToArea(goal) {
     <p>“${escapeText(goal.title)}” manterá a semana, os prazos e todo o tempo vinculado.</p>
     <label>Aba de destino<select name="destination" required>${choices}</select></label>`,
     'Mover meta', fields => {
-      moveGoal(data, goal, fields.destination);
+      for (const item of seriesOf(data, goal)) moveGoal(data, item, fields.destination);
       areaId = fields.destination;
       filter = 'all';
       renderAreas();
@@ -553,7 +621,7 @@ function moveToArea(goal) {
 
 function showActions(goal, button) {
   actionGoal = goal;
-  actions.querySelector('[data-action="move"]').hidden = !pending(goal);
+  actions.querySelector('[data-action="move"]').hidden = !pending(goal) || !!goal.recurrence;
   actions.querySelector('[data-action="area"]').hidden = data.areas.length < 2;
   actions.showPopover();
   positionActions(button);
@@ -597,7 +665,8 @@ function showHistory() {
   const stats = weeklyStats(data, week, areaId);
   const names = { focus: 'Pomodoro', manual: 'Registro manual', partial: 'Foco interrompido' };
   const list = sessions.map(s => {
-    const title = goalById(s.goalId)?.title;
+    const linked = goalById(s.goalId);
+    const title = linked && goalLabel(linked);
     const date = new Date(s.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     return `<li>
       <div>${escapeText(title || names[s.kind])}
@@ -652,6 +721,10 @@ async function importBackup(file, local = false) {
       return;
     }
     backup = readData(raw);
+    if (!store.supportsRecurrence && backup.goals.some(g => g.recurrence)) {
+      $('.error').textContent = 'Atualize o schema.sql no Supabase antes de importar metas recorrentes.';
+      return;
+    }
   } catch {
     if (account !== store || input !== $('#file')) return;
     $('.error').textContent = 'Não foi possível ler os dados. Verifique o backup ou as permissões do navegador.';
@@ -818,7 +891,7 @@ function setup() {
   $('#goal-list').onclick = event => {
     const button = event.target.closest('button');
     if (!button) return;
-    const goal = goalById(button.closest('.goal').dataset.id);
+    const goal = goalById(button.dataset.day || button.closest('.goal').dataset.id);
     switch (button.dataset.action) {
       case 'check':
         goal.done = !goal.done;

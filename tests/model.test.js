@@ -14,6 +14,26 @@ for (const file of ['model.js', 'cloud.js']) {
 const week = '2026-12-21';
 const minute = 60000;
 
+test('recorrências repetem sem duplicar, com conclusão e tempo independentes', () => {
+  for (const [days, total] of [[127, 7], [31, 5], [21, 3]]) {
+    const data = load();
+    const first = data.goals[0];
+    first.due = first.start;
+    first.recurrence = { id: model.crypto.randomUUID(), days, from: week };
+    first.done = true;
+    model.expandWeek(data, week);
+    model.expandWeek(data, week);
+    model.expandWeek(data, '2026-12-14');
+    assert.equal(data.goals.length, total);
+    const restored = load(data);
+    model.expandWeek(restored, '2026-12-28');
+    assert.equal(restored.goals.length, total * 2);
+    assert.equal(restored.goals.filter(g => g.done).length, 1);
+    assert.equal(model.weeklyStats(restored, '2026-12-28', first.areaId).total, 0);
+    assert.ok(model.validData(restored));
+  }
+});
+
 test('primeira abertura simultânea relê a conta criada pelo outro dispositivo', async () => {
   const account = new model.Store({}, { id: model.crypto.randomUUID() });
   const remote = { revision: 1, migrated: false, document: model.initialData() };

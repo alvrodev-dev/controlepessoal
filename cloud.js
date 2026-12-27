@@ -40,7 +40,8 @@ class AccountStore {
     let result = await this.rpc('p2031_read');
     if (!result && !this.revision) {
       try {
-        return await this.write(initialData());
+        await this.write(initialData());
+        result = await this.rpc('p2031_read');
       } catch (error) {
         // Outra janela pode ter inicializado a conta no mesmo instante.
         if (error.code !== '40001') throw error;
@@ -49,6 +50,8 @@ class AccountStore {
     }
     if (!validData(result?.document) || !Number.isSafeInteger(result.revision) ||
         result.revision < 1 || typeof result.migrated !== 'boolean') throw new Error('Resposta inválida.');
+    this.supportsRecurrence = result.supportsRecurrence === true;
+    for (const goal of result.document.goals) if (goal.recurrence === null) delete goal.recurrence;
     return result;
   }
 
