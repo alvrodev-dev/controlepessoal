@@ -1,7 +1,6 @@
 'use strict';
 
-const KEY = 'aj.projeto2031.v1';
-const VIEW = KEY + '.semana';
+const LEGACY_KEYS = ['aj.projeto2031.v2', 'aj.projeto2031.v1'];
 const $ = selector => document.querySelector(selector);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const escapeText = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -13,9 +12,10 @@ const alarm = $('#alert');
 let data;
 let day = today();
 let week = monday(day);
+let areaId = HOME;
 let filter = 'all';
 let noticeTimeout;
-let readOnly = false;
+let store;
 let actionGoal;
 let lastSecond;
 
@@ -25,41 +25,98 @@ function notify(message, timeout = 3200) {
   if (timeout) noticeTimeout = setTimeout(() => $('#notice').textContent = '', timeout);
 }
 
-function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw === null) {
-      week = SEED_WEEK;
-      data = initialData();
-      save();
-      return;
-    }
-    data = JSON.parse(raw);
-    if (!validData(data)) throw new Error();
-    const view = localStorage.getItem(VIEW)?.split('|');
-    if (view?.[0] === monday(day) && /^\d{4}-\d{2}-\d{2}$/.test(view[1]) &&
-        Number.isFinite(Date.parse(view[1])) && monday(view[1]) === view[1]) week = view[1];
-  } catch {
-    data = initialData();
-    readOnly = true;
-    notify('Não foi possível ler os dados locais. Altere as permissões ou importe um backup para voltar a salvar.', 0);
+function setConnection() {
+  if (!store) return;
+  const dot = $('#connection');
+  const label = store.saving ? 'Salvando…' : store.live ? 'Sincronização em tempo real ativa' : 'Aguardando o Realtime';
+  dot.classList.toggle('live', store.live && !store.saving);
+  dot.title = label;
+  dot.setAttribute('aria-label', label);
+}
+
+function closeDashboard() {
+  const previous = store;
+  store = null;
+  previous?.close();
+  if (dialog.open) dialog.close();
+  if (actions.matches(':popover-open')) actions.hidePopover();
+  $('#dashboard').hidden = true;
+  $('#dashboard').inert = false;
+  dialog.inert = false;
+  $('#access').hidden = false;
+  data = actionGoal = null;
+  form.onsubmit = null;
+  areaId = HOME;
+  week = monday(today());
+  filter = 'all';
+  for (const selector of ['#areas', '#goal-list', '#linked-goal', '#form', '#timer-origin',
+    '#goal-count', '#studied', '#planned', '#remaining', '#sessions', '#time', '#cycle']) {
+    $(selector).replaceChildren();
   }
+  $('#linked-goal').parentElement.title = 'Vincular a uma meta';
+  $('#edit-area').title = 'Editar aba atual';
+  document.title = 'Projeto 2031';
+  notify('');
 }
 
-function rememberWeek() {
-  try { localStorage.setItem(VIEW, monday(day) + '|' + week); } catch { /* A semana é opcional. */ }
+function displayDocument(result, resetView) {
+  store.accept(result);
+  data = result.document;
+  if (resetView) {
+    areaId = data.timer.areaId || HOME;
+    week = data.timer.week || monday(today());
+    filter = 'all';
+  } else if (!areaById(areaId)) {
+    areaId = HOME;
+    filter = 'all';
+  }
+  if (actions.matches(':popover-open')) actions.hidePopover();
+  if (dialog.open) {
+    dialog.close();
+    notify('Dados atualizados em outro dispositivo.');
+  }
+  renderAreas();
+  render();
 }
 
-function save() {
-  if (readOnly) {
-    notify('Alterações temporárias. Importe um backup válido para voltar a salvar.', 0);
+async function refresh(account = store) {
+  if (!account || account !== store) return;
+  if (account.saving || account.reading) {
+    account.refreshPending = true;
     return;
   }
+  account.reading = true;
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
-    rememberWeek();
+    const result = await account.read();
+    if (account !== store) return;
+    if (account.saving) account.refreshPending = true;
+    else if (result.revision > account.revision) displayDocument(result, false);
   } catch {
-    notify('Não foi possível salvar neste navegador. Exporte um backup antes de sair.', 0);
+    if (account === store) unavailable();
+  } finally {
+    account.reading = false;
+    if (account.refreshPending && !account.saving) {
+      account.refreshPending = false;
+      refresh(account);
+    }
+  }
+}
+
+async function openDashboard(client, user) {
+  const account = store = new AccountStore(client, user);
+  try {
+    const result = await account.read();
+    if (store !== account) return;
+    $('#access').hidden = true;
+    $('#dashboard').hidden = false;
+    displayDocument(result, true);
+    setConnection();
+    account.subscribe(() => refresh(account), () => {
+      if (account === store) setConnection();
+    });
+    tick();
+  } catch {
+    if (store === account) unavailable();
   }
 }
 
@@ -99,9 +156,42 @@ function progress(part, value, max) {
   $('#' + part + '-progress').value = percent;
 }
 
-const weekGoals = () => data.goals.filter(g => g.week === week).sort(byUrgency);
-const target = () => data.targets[week] || 360;
+const areaById = id => data.areas.find(a => a.id === id);
+const weekGoals = () => data.goals.filter(g => g.areaId === areaId && g.week === week).sort(byUrgency);
+const target = () => areaById(areaId).targets[week] || 360;
 const goalById = goalId => data.goals.find(g => g.id === goalId);
+
+function renderAreas() {
+  const list = $('#areas');
+  list.innerHTML = data.areas.map(a => {
+    const selected = a.id === areaId;
+    const name = escapeText(a.name);
+    return `<button role="tab" id="tab-${a.id}" data-area="${a.id}" title="${name}"
+      aria-controls="workspace" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"
+      style="--area-color:${a.color}">${icon(a.icon)}<span>${name}</span></button>`;
+  }).join('');
+  $('#workspace').setAttribute('aria-labelledby', 'tab-' + areaId);
+  $('#edit-area').title = 'Editar aba “' + areaById(areaId).name + '”';
+  revealArea();
+}
+
+function revealArea() {
+  const list = $('#areas');
+  const selected = list.querySelector('[aria-selected=true]');
+  if (!selected) return;
+  const left = selected.offsetLeft - list.scrollLeft;
+  if (left < 0) list.scrollLeft += left;
+  else if (left + selected.offsetWidth > list.clientWidth) list.scrollLeft += left + selected.offsetWidth - list.clientWidth;
+}
+
+function selectArea(id) {
+  if (id !== areaId) {
+    areaId = id;
+    renderAreas();
+    navigate(week);
+  }
+  $('#areas [aria-selected=true]').focus({ preventScroll: true });
+}
 
 function goalRow(goal) {
   const [status, label] = deadline(goal, day);
@@ -152,7 +242,7 @@ function renderGoals(goals) {
 }
 
 function renderHours(goals = weekGoals()) {
-  const stats = weeklyStats(data, week);
+  const stats = weeklyStats(data, week, areaId);
   const planned = target();
   const minutes = Math.floor(stats.total / MINUTE);
   $('#studied').textContent = Math.floor(minutes / 60) + 'h ' + pad(minutes % 60) + 'min';
@@ -186,7 +276,7 @@ function renderTimer(goals) {
   $('#cycle').textContent = timer.mode === 'focus'
     ? 'Sessão ' + (timer.cycle + 1) + ' de 4' : MODES[timer.mode];
   const select = $('#linked-goal');
-  const linked = goalById(timer.goalId);
+  const linked = idleOutsideView() ? null : goalById(timer.goalId);
   const choices = goals.filter(pending);
   if (linked && !choices.includes(linked)) choices.unshift(linked);
   const placeholder = active(timer) ? 'Sem meta vinculada' : 'Vincular a uma meta';
@@ -194,6 +284,10 @@ function renderTimer(goals) {
   select.disabled = active(timer);
   select.parentElement.title = timer.week && timer.week !== week
     ? 'Sessão de ' + rangeLabel(timer.week) : linked?.title || placeholder;
+  const origin = $('#timer-origin');
+  origin.hidden = !active(timer) || (timer.areaId === areaId && timer.week === week);
+  origin.textContent = origin.hidden ? '' : 'Sessão em ' + areaById(timer.areaId).name
+    + (timer.week !== week ? ' · ' + rangeLabel(timer.week) : '');
   $('#start').innerHTML = timer.started !== null ? icon('pause') + 'Pausar'
     : icon('play') + (active(timer) ? 'Continuar' : 'Iniciar');
   lastSecond = null;
@@ -205,7 +299,7 @@ function renderClock() {
   const elapsed = spent(timer);
   const seconds = Math.ceil((timer.duration - elapsed) / 1000);
   if (lastSecond === seconds) return;
-  if (lastSecond !== null && timer.mode === 'focus' && timer.week === week) renderHours();
+  if (lastSecond !== null && timer.mode === 'focus' && timer.areaId === areaId && timer.week === week) renderHours();
   lastSecond = seconds;
   const time = pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
   $('#time').textContent = time;
@@ -222,19 +316,71 @@ function render() {
   renderTimer(goals);
 }
 
-function update() {
-  if (!active(data.timer) && data.timer.week !== week) {
-    data.timer.goalId = data.timer.week = null;
+function idleOutsideView() {
+  const timer = data.timer;
+  return !active(timer) && timer.week && (timer.week !== week || timer.areaId !== areaId);
+}
+
+async function update(message = '', operation = 'save', next = data) {
+  const account = store;
+  if (!account || account.saving) return false;
+  if (!navigator.onLine) {
+    unavailable();
+    return false;
   }
-  save();
-  render();
+  if (operation === 'save' && idleOutsideView()) data.timer.goalId = data.timer.week = data.timer.areaId = null;
+  account.saving = true;
+  $('#dashboard').inert = true;
+  dialog.inert = true;
+  setConnection();
+  try {
+    const result = await account.write(next, operation);
+    if (account !== store) return false;
+    if (operation === 'save') {
+      account.accept(result);
+      render();
+    } else {
+      // Só confirmar a importação depois de reler a transação no servidor.
+      const verified = await account.read();
+      if (account !== store) return false;
+      if (verified.revision < result.revision || (operation === 'migrate' && !verified.migrated) ||
+          (verified.revision === result.revision && !sameBackup(next, verified.document))) {
+        throw new Error('Falha de verificação.');
+      }
+      displayDocument(verified, true);
+    }
+    if (message) notify(message);
+    return true;
+  } catch (error) {
+    if (account !== store) return false;
+    try {
+      const result = await account.read();
+      if (account !== store) return false;
+      displayDocument(result, false);
+      notify(error.code === '40001' ? 'Outro dispositivo salvou primeiro. Confira os dados e repita sua alteração.'
+        : error.code === 'P2031' ? 'Dados locais já importados nesta conta.'
+        : 'Não foi possível confirmar a alteração. Os dados foram recarregados do servidor.', 6500);
+    } catch {
+      if (account === store) unavailable();
+    }
+    return false;
+  } finally {
+    if (account === store) {
+      account.saving = false;
+      $('#dashboard').inert = false;
+      dialog.inert = false;
+      setConnection();
+      if (account.refreshPending) {
+        account.refreshPending = false;
+        refresh(account);
+      }
+    }
+  }
 }
 
 function navigate(to) {
   week = to;
   filter = 'all';
-  if (!active(data.timer) && data.timer.week && data.timer.week !== week) return update();
-  rememberWeek();
   render();
 }
 
@@ -271,6 +417,69 @@ function timeFields(total = 0) {
 
 const getMinutes = fields => Number(fields.hours) * 60 + Number(fields.minutes);
 
+function areaChoices(field, choices, selected) {
+  return Object.entries(choices).map(([value, name]) => `
+    <label title="${name}">
+      <input type="radio" name="${field}" value="${value}" aria-label="${name}" ${value === selected ? 'checked' : ''} required>
+      <span>${field === 'icon' ? icon(value) : `<i style="background:${value}"></i>`}</span>
+    </label>`).join('');
+}
+
+function editArea(area) {
+  const custom = area && area.id !== HOME;
+  const positions = data.areas.map((a, i) => i === 0 ? '' :
+    `<option value="${i}" ${a === area ? 'selected' : ''}>${i + 1}ª posição</option>`).join('');
+  modal(area ? 'Editar aba' : 'Nova aba', `
+    <label>Nome da aba<input name="name" maxlength="40" required placeholder="Nome da área"
+      value="${escapeText(area?.name || '')}"></label>
+    <fieldset class="area-choices"><legend>Ícone</legend>
+      ${areaChoices('icon', AREA_ICONS, area?.icon || 'book')}
+    </fieldset>
+    <fieldset class="area-choices"><legend>Cor</legend>
+      ${areaChoices('color', AREA_COLORS, area?.color || '#35baff')}
+    </fieldset>
+    ${custom && data.areas.length > 2 ? `<label>Posição na barra<select name="position">${positions}</select></label>` : ''}
+    ${custom ? `<button type="button" class="danger-text" id="delete-area">${icon('trash')}Excluir aba</button>` : ''}`,
+    area ? 'Salvar alterações' : 'Criar aba', fields => {
+      const name = fields.name.trim();
+      if (!name) return 'Informe o nome da aba.';
+      if (data.areas.some(a => a !== area && a.name.trim().toLowerCase() === name.toLowerCase())) {
+        return 'Já existe uma aba com esse nome.';
+      }
+      const changes = { name, icon: fields.icon, color: fields.color };
+      if (area) {
+        Object.assign(area, changes);
+        if (fields.position) {
+          data.areas.splice(data.areas.indexOf(area), 1);
+          data.areas.splice(Number(fields.position), 0, area);
+        }
+      } else {
+        areaId = id();
+        data.areas.push({ ...changes, id: areaId, targets: {} });
+        filter = 'all';
+      }
+      renderAreas();
+      update();
+    });
+  if (custom) $('#delete-area').onclick = () => deleteArea(area);
+}
+
+function deleteArea(area) {
+  const goals = data.goals.filter(g => g.areaId === area.id).length;
+  const sessions = data.sessions.filter(s => s.areaId === area.id).length;
+  const warning = data.timer.areaId === area.id && active(data.timer)
+    ? ' A etapa atual do Pomodoro também será descartada.' : '';
+  confirmAction('Excluir aba',
+    `Excluir “${area.name}” e todo o histórico de todas as semanas? Serão excluídos ${goals} meta${goals === 1 ? '' : 's'} e ${sessions} registro${sessions === 1 ? '' : 's'}.${warning} Esta ação não pode ser desfeita.`,
+    'Excluir aba', () => {
+      removeArea(data, area.id);
+      areaId = HOME;
+      filter = 'all';
+      renderAreas();
+      update();
+    }, true);
+}
+
 function editGoal(goal) {
   const start = goal?.start || (monday(day) === week ? day : week);
   const end = goal?.due || shiftDate(week, 6);
@@ -294,7 +503,7 @@ function editGoal(goal) {
       const changes = { title, start: fields.start, due: fields.due, priority: fields.priority, minutes: getMinutes(fields) };
       if (goal) Object.assign(goal, changes);
       else {
-        data.goals.push({ ...changes, id: id(), week, done: false, forwarded: false });
+        data.goals.push({ ...changes, id: id(), areaId, week, done: false, forwarded: false });
         filter = 'all';
       }
       update();
@@ -321,14 +530,31 @@ function transfer(goals) {
     'Transferir', () => {
       if (list.some(g => shiftDate(g.due, 7).length !== 10)) return 'O novo prazo excede o limite de datas.';
       transferGoals(data, list);
-      save();
-      navigate(to);
+      week = to;
+      filter = 'all';
+      update();
+    });
+}
+
+function moveToArea(goal) {
+  const choices = data.areas.filter(a => a.id !== goal.areaId)
+    .map(a => `<option value="${a.id}">${escapeText(a.name)}</option>`).join('');
+  modal('Mover para outra aba', `
+    <p>“${escapeText(goal.title)}” manterá a semana, os prazos e todo o tempo vinculado.</p>
+    <label>Aba de destino<select name="destination" required>${choices}</select></label>`,
+    'Mover meta', fields => {
+      moveGoal(data, goal, fields.destination);
+      areaId = fields.destination;
+      filter = 'all';
+      renderAreas();
+      update('Meta movida para “' + areaById(areaId).name + '”.');
     });
 }
 
 function showActions(goal, button) {
   actionGoal = goal;
   actions.querySelector('[data-action="move"]').hidden = !pending(goal);
+  actions.querySelector('[data-action="area"]').hidden = data.areas.length < 2;
   actions.showPopover();
   positionActions(button);
   actions.querySelector('button').focus({ preventScroll: true });
@@ -348,7 +574,7 @@ function editTarget() {
     'Salvar meta', fields => {
       const minutes = getMinutes(fields);
       if (!minutes || minutes > 10080) return 'Informe um tempo entre 1 minuto e 168 horas.';
-      data.targets[week] = minutes;
+      areaById(areaId).targets[week] = minutes;
       update();
     });
 }
@@ -360,16 +586,15 @@ function manualEntry() {
     </select></label>`, 'Registrar', fields => {
       const minutes = getMinutes(fields);
       if (!minutes || minutes > 10080) return 'Informe um tempo entre 1 minuto e 168 horas.';
-      data.sessions.push({ id: id(), kind: 'manual', at: Date.now(), week,
+      data.sessions.push({ id: id(), kind: 'manual', at: Date.now(), week, areaId,
         ms: minutes * MINUTE, goalId: fields.goalId || null });
-      update();
-      notify(duration(minutes) + ' de estudo registrados.');
+      update(duration(minutes) + ' de estudo registrados.');
     });
 }
 
 function showHistory() {
-  const sessions = data.sessions.filter(s => s.week === week && !['short','long'].includes(s.kind)).reverse();
-  const stats = weeklyStats(data, week);
+  const sessions = data.sessions.filter(s => s.areaId === areaId && s.week === week && !['short','long'].includes(s.kind)).reverse();
+  const stats = weeklyStats(data, week, areaId);
   const names = { focus: 'Pomodoro', manual: 'Registro manual', partial: 'Foco interrompido' };
   const list = sessions.map(s => {
     const title = goalById(s.goalId)?.title;
@@ -407,31 +632,39 @@ function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-async function importBackup(file) {
-  if (!file) return;
+function localBackup() {
+  for (const key of LEGACY_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) return raw;
+  }
+  return null;
+}
+
+async function importBackup(file, local = false) {
+  const account = store;
+  const input = $('#file');
   let backup;
   try {
-    backup = JSON.parse(await file.text());
-    if (!validData(backup)) throw new Error();
+    const raw = local ? localBackup() : await file.text();
+    if (account !== store || input !== $('#file') || !dialog.open) return;
+    if (raw === null) {
+      $('.error').textContent = 'Nenhum dado antigo neste endereço. Importe um arquivo JSON.';
+      return;
+    }
+    backup = readData(raw);
   } catch {
-    $('.error').textContent = 'Backup inválido. Selecione um JSON exportado pelo Projeto 2031.';
-    $('#file').value = '';
+    if (account !== store || input !== $('#file')) return;
+    $('.error').textContent = 'Não foi possível ler os dados. Verifique o backup ou as permissões do navegador.';
+    input.value = '';
     return;
   }
-  confirmAction('Restaurar backup',
-    'Substituir os dados deste navegador, inclusive o cronômetro, por ' + backup.goals.length +
-    ' metas e ' + backup.sessions.length + ' registros do arquivo?', 'Restaurar', () => {
-      try { localStorage.setItem(KEY, JSON.stringify(backup)); }
-      catch { return 'Não foi possível salvar o backup. Verifique o espaço e as permissões do navegador.'; }
-      data = backup;
-      readOnly = false;
-      filter = 'all';
-      if (active(data.timer)) week = data.timer.week;
-      rememberWeek();
-      render();
-      notify('Backup restaurado.');
-      tick();
-    }, true);
+  const source = local ? 'Importar dados locais' : 'Restaurar backup';
+  const info = `Substituir todos os dados de ${account.user.email}, inclusive o Pomodoro, por ${backup.areas.length} abas, ${backup.goals.length} metas e ${backup.sessions.length} registros? Exporte um backup antes de continuar. Confirme que estes dados são seus e não contêm informações sensíveis.`;
+  confirmAction(source, info, local ? 'Importar' : 'Restaurar', () => {
+    if (store !== account) return 'Conta alterada. Reabra a importação.';
+    update(local ? 'Importação confirmada. A cópia local foi preservada.' : 'Backup restaurado.',
+      local ? 'migrate' : 'restore', backup);
+  }, true);
 }
 
 function settings(showBackup) {
@@ -442,12 +675,13 @@ function settings(showBackup) {
     <div class="label">Duração em minutos<div class="fields trio">${times}</div></div>
     <label class="check-line"><input type="checkbox" name="sound" ${data.settings.sound ? 'checked' : ''}>Alerta sonoro ao finalizar</label>
     ${active(data.timer) ? '<p>Os novos tempos serão aplicados na próxima etapa.</p>' : ''}
-    ${showBackup ? `<div class="label">Backup em JSON
+    ${showBackup ? `<div class="label">Backup de todas as abas em JSON
       <div class="fields">
         <button type="button" class="outline" id="export">${icon('download')}Exportar</button>
         <button type="button" class="outline" id="import">${icon('upload')}Importar</button>
       </div>
       <input type="file" id="file" accept=".json,application/json" hidden>
+      ${store.migrated ? '' : '<button type="button" class="outline" id="migrate">Importar dados locais antigos</button>'}
     </div>` : ''}`, 'Salvar', fields => {
       for (const key of Object.keys(MODES)) data.settings[key] = Number(fields[key]);
       data.settings.sound = Boolean(fields.sound);
@@ -457,7 +691,11 @@ function settings(showBackup) {
   if (showBackup) {
     $('#export').onclick = exportBackup;
     $('#import').onclick = () => $('#file').click();
-    $('#file').onchange = event => importBackup(event.target.files[0]);
+    $('#file').onchange = event => {
+      const file = event.target.files[0];
+      if (file) importBackup(file);
+    };
+    if ($('#migrate')) $('#migrate').onclick = () => importBackup(null, true);
   }
 }
 
@@ -479,10 +717,14 @@ function switchMode(mode, goal) {
   function change() {
     const now = Date.now();
     if (current !== data.timer) return;
-    if (spent(current, now) === current.duration) return tick();
+    if (spent(current, now) === current.duration) {
+      tick();
+      return;
+    }
     endStage(data, false, mode, now);
     if (goal) {
       data.timer.goalId = goal.id;
+      data.timer.areaId = goal.areaId;
       data.timer.week = goal.week;
       toggleTimer();
     } else update();
@@ -496,10 +738,11 @@ function switchMode(mode, goal) {
 
 function toggleTimer() {
   const timer = data.timer;
+  if (idleOutsideView()) timer.areaId = timer.week = timer.goalId = null;
   const now = Date.now();
   if (spent(timer, now) === timer.duration) return tick();
   if (timer.started === null) prepareSound();
-  startOrPause(timer, week, now);
+  startOrPause(timer, week, areaId, now);
   update();
 }
 
@@ -511,7 +754,8 @@ function quickFocus(goal) {
   }
 }
 
-function tick() {
+async function tick() {
+  if (!data || !store || store.saving) return;
   const current = today();
   if (current !== day) {
     const previous = monday(day);
@@ -524,8 +768,7 @@ function tick() {
   if (spent(timer) < timer.duration) return renderClock();
   const message = timer.mode === 'focus' ? 'Foco concluído!' : 'Pausa concluída!';
   endStage(data, true);
-  update();
-  notify(message + ' ' + MODES[data.timer.mode] + ' disponível.', 5000);
+  if (!await update(message + ' ' + MODES[data.timer.mode] + ' disponível.')) return;
   if (data.settings.sound) {
     alarm.muted = false;
     alarm.currentTime = 0;
@@ -539,6 +782,20 @@ function setup() {
   $('#previous').onclick = () => navigate(shiftDate(week, -7));
   $('#next').onclick = () => navigate(shiftDate(week, 7));
   $('#today').onclick = () => navigate(monday(today()));
+  $('#new-area').onclick = () => editArea();
+  $('#edit-area').onclick = () => editArea(areaById(areaId));
+  $('#areas').onclick = event => {
+    const tab = event.target.closest('[role=tab]');
+    if (tab) selectArea(tab.dataset.area);
+  };
+  $('#areas').onkeydown = event => {
+    const i = data.areas.findIndex(a => a.id === areaId);
+    const n = data.areas.length;
+    const positions = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    selectArea(data.areas[positions[event.key]].id);
+  };
   $('#settings').onclick = () => settings(true);
   $('#timer-settings').onclick = () => settings(false);
   $('#edit-target').onclick = editTarget;
@@ -566,10 +823,11 @@ function setup() {
       case 'check':
         goal.done = !goal.done;
         if (goal.done && goal.id === data.timer.goalId && !active(data.timer)) {
-          data.timer.goalId = data.timer.week = null;
+          data.timer.goalId = data.timer.week = data.timer.areaId = null;
         }
-        update();
-        document.querySelector(`[data-id="${goal.id}"] .check`)?.focus({ preventScroll: true });
+        update().then(saved => {
+          if (saved) document.querySelector(`[data-id="${goal.id}"] .check`)?.focus({ preventScroll: true });
+        });
         break;
       case 'more': showActions(goal, button); break;
       case 'edit': editGoal(goal); break;
@@ -581,20 +839,22 @@ function setup() {
     if (!button) return;
     actions.hidePopover();
     if (button.dataset.action === 'edit') editGoal(actionGoal);
+    if (button.dataset.action === 'area') moveToArea(actionGoal);
     if (button.dataset.action === 'move') transfer([actionGoal]);
     if (button.dataset.action === 'delete') deleteGoal(actionGoal);
   };
-  const hideActions = () => { if (actions.matches(':popover-open')) actions.hidePopover(); };
   const reposition = () => {
     if (actions.matches(':popover-open')) positionActions($(`[data-id="${actionGoal.id}"] [data-action="more"]`));
   };
   window.addEventListener('resize', () => {
     $('#range').textContent = rangeLabel(week);
+    revealArea();
     reposition();
   });
   window.addEventListener('scroll', reposition);
   $('#linked-goal').onchange = event => {
     data.timer.goalId = event.target.value || null;
+    data.timer.areaId = data.timer.goalId ? areaId : null;
     data.timer.week = data.timer.goalId ? week : null;
     update();
   };
@@ -606,24 +866,7 @@ function setup() {
   $('#reset').onclick = () => switchMode(data.timer.mode);
   document.addEventListener('visibilitychange', tick);
   window.addEventListener('pageshow', tick);
-  window.addEventListener('storage', event => {
-    if (event.key !== KEY || !event.newValue) return;
-    try {
-      const fresh = JSON.parse(event.newValue);
-      if (!validData(fresh)) return;
-      data = fresh;
-      hideActions();
-      if (dialog.open) {
-        dialog.close();
-        notify('Dados atualizados em outra aba.');
-      }
-      render();
-    } catch { notify('Não foi possível sincronizar os dados com a outra aba.'); }
-  });
 }
 
-load();
 setup();
-render();
-tick();
 setInterval(tick, 500);

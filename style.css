@@ -94,11 +94,57 @@ nav { margin-left: auto; gap: 8px; }
 .date-range svg { color: var(--blue); width: 19px; height: 19px; }
 #today { font-size: 13px; min-height: 33px; padding: 0 14px; margin-left: 5px; }
 nav::after { content: ""; height: 25px; width: 1px; background: var(--line); margin: 0 15px; }
-#settings { margin-right: -5px; }
+.account-actions { display: flex; align-items: center; margin-right: -5px; gap: 3px; }
+.account-actions button { width: 32px; }
+#connection { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); margin-right: 6px; }
+#connection.live { background: #49cf9a; }
 #settings svg { width: 22px; height: 22px; }
+#logout svg { width: 19px; height: 19px; }
+#access { display: grid; min-height: 100dvh; padding: 20px; place-items: center; }
+#access .panel { width: min(100%, 380px); min-width: 0; padding: clamp(20px, 6vw, 32px); }
+#access .brand { justify-content: center; }
+#access form { margin-top: 30px; }
+#access-status:not(:empty) { color: var(--soft); text-align: center; margin-top: 22px; overflow-wrap: anywhere; }
+#access .outline { width: 100%; margin-top: 15px; }
+#recover { color: var(--accent); font-size: 13px; min-height: 28px; }
+#migrate { font-size: 13px; }
+
+/* Abas de áreas */
+.area-bar { border-bottom: 1px solid var(--line); background: var(--surface); }
+.area-bar .wrap { display: flex; align-items: center; gap: 8px; }
+#areas {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--field) transparent;
+  overscroll-behavior-inline: contain;
+}
+#areas button {
+  flex: none;
+  max-width: min(240px, 100%);
+  height: 47px;
+  padding: 0 15px;
+  color: var(--muted);
+  font-size: 13px;
+  border-radius: 0;
+  outline-offset: -3px;
+}
+#areas span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#areas svg { color: var(--area-color); width: 17px; height: 17px; }
+#areas button:hover { background: var(--hover); color: var(--white); }
+#areas [aria-selected=true] {
+  color: var(--white);
+  box-shadow: inset 0 -2px var(--area-color);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--area-color) 10%, transparent));
+}
+#new-area { color: var(--accent); }
+#edit-area { margin-left: auto; margin-right: -5px; }
+#edit-area svg { width: 17px; height: 17px; }
 
 /* Metas */
-main { display: grid; grid-template-columns: minmax(0,1fr) 32%; gap: 32px; padding: 32px 0 48px; }
+#workspace { display: grid; grid-template-columns: minmax(0,1fr) 32%; gap: 32px; padding: 28px 0 48px; }
 #goals-title { font-size: 28px; letter-spacing: -.045em; }
 .goal-summary { margin: 19px 0 21px; font-size: 13px; color: var(--muted); }
 .goal-summary b { color: var(--soft); font-weight: 560; }
@@ -225,6 +271,7 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: inherit; }
 .select-box svg { position: absolute; left: 13px; color: var(--muted); }
 .select-box svg:last-child { right: 13px; left: auto; width: 15px; }
 .select-box select { padding: 0 38px 0 41px; appearance: none; font-size: 13px; text-overflow: ellipsis; color: var(--soft); }
+#timer-origin { margin-top: 7px; color: var(--accent); font-size: 12px; overflow-wrap: anywhere; }
 .timer-actions { display: grid; grid-template-columns: 1fr 46px; gap: 10px; margin-top: 13px; }
 .timer-actions button { height: 45px; font-size: 15px; }
 #reset { padding: 0; }
@@ -248,7 +295,7 @@ progress::-moz-progress-bar { background: var(--blue); border-radius: inherit; }
   box-shadow: 0 20px 60px #0007;
   animation: enter .16s ease-out;
 }
-#actions { padding: 5px; margin: 0; width: 175px; border-radius: 10px; position: fixed; inset: auto; }
+#actions { padding: 5px; margin: 0; width: 210px; border-radius: 10px; position: fixed; inset: auto; }
 #actions button { width: 100%; justify-content: flex-start; gap: 10px; padding: 10px 12px; font-size: 13px; }
 #actions button:hover { background: #16253a; }
 dialog { width: min(458px, 94%); padding: 24px; max-height: 92dvh; }
@@ -262,7 +309,7 @@ dialog h2 { font-size: 21px; }
 form { margin-top: 18px; display: grid; gap: 17px; }
 form p { line-height: 1.65; color: var(--soft); overflow-wrap: anywhere; }
 form label, .label { font-size: 13px; font-weight: 530; color: var(--soft); display: grid; gap: 7px; min-width: 0; }
-form input:not([type=checkbox]), select {
+form input:not([type=checkbox], [type=radio]), select {
   color: var(--white);
   width: 100%;
   height: 42px;
@@ -275,6 +322,25 @@ form input:not([type=checkbox]), select {
   font-weight: 440;
 }
 input[type=checkbox] { accent-color: var(--blue); width: 17px; height: 17px; margin: 0; }
+.area-choices {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  gap: 6px;
+  border: 0;
+}
+.area-choices legend { font-size: 13px; font-weight: 530; color: var(--soft); margin-bottom: 7px; padding: 0; }
+.area-choices label { position: relative; cursor: pointer; }
+.area-choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+.area-choices span { display: grid; place-items: center; height: 40px; border: 1px solid var(--field); border-radius: 8px; }
+.area-choices svg, .area-choices i { width: 19px; height: 19px; border-radius: 50%; }
+.area-choices label:hover span { background: var(--hover); }
+.area-choices input:checked + span { border-color: var(--accent); color: var(--accent); background: #072b49; }
+.area-choices input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+#delete-area { justify-self: start; font-size: 13px; min-height: 32px; }
+#delete-area:hover { text-decoration: underline; }
 .check-line { display: flex; align-items: center; gap: 10px; }
 .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .trio { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -292,7 +358,7 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
 
 @media (max-width: 1100px) {
   .wrap { width: 94%; }
-  main { grid-template-columns: minmax(0,1fr) 322px; gap: 22px; }
+  #workspace { grid-template-columns: minmax(0,1fr) 322px; gap: 22px; }
   .panel { padding: 20px; }
   .goal { padding-inline: 11px; }
   .goal-actions { gap: 0; margin-left: 5px; }
@@ -310,7 +376,8 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
 }
 @media (min-width: 821px) and (max-height: 850px) {
   .topbar { min-height: 64px; }
-  main { padding-top: 22px; padding-bottom: 24px; }
+  #areas button { height: 42px; }
+  #workspace { padding-top: 22px; padding-bottom: 24px; }
   .goal-summary { margin: 12px 0 14px; }
   .list-tools { margin-bottom: 11px; }
   #goal-list { gap: 6px; }
@@ -329,8 +396,10 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
   h1 { font-size: 18px; }
   nav { gap: 2px; }
   nav::after { margin: 0 8px; }
+  .account-actions { gap: 0; }
+  #connection { margin-right: 4px; }
   .date-range { font-size: 13px; gap: 7px; }
-  main { display: flex; flex-direction: column; padding-top: 22px; }
+  #workspace { display: flex; flex-direction: column; padding-top: 22px; }
   #goals-title { font-size: 24px; }
   .goal-summary { margin: 15px 0; }
   #transfer span { display: inline; }
@@ -347,6 +416,10 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
   #today { margin: 0 0 0 7px; padding: 0 11px; }
   .date-range { font-size: clamp(12px,3.3vw,14px); }
   .date-range svg { width: 16px; }
+  .area-bar .wrap, #areas { gap: 2px; }
+  #areas button { padding: 0 10px; font-size: 12px; gap: 6px; height: 44px; }
+  #areas svg { width: 16px; height: 16px; }
+  #edit-area { margin-right: 0; }
   #goals-title { font-size: 21px; }
   #new { font-size: 13px; min-height: 37px; padding: 0 12px; gap: 5px; }
   .list-tools { gap: 2px; margin-bottom: 11px; }
@@ -364,9 +437,18 @@ form footer { display: flex; align-items: center; justify-content: flex-end; gap
   .tools { grid-template-columns: 1fr; }
   #pomodoro { scroll-margin-top: 15px; }
   dialog { padding: 18px; }
-  form input:not([type=checkbox]) { padding-inline: 6px; }
+  form input:not([type=checkbox], [type=radio]) { padding-inline: 6px; }
   .fields { gap: 8px; }
   .trio label { font-size: 12px; }
+}
+@media (max-width: 435px) {
+  .area-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #areas button { padding-inline: 6px; gap: 4px; }
+  #areas svg { width: 15px; height: 15px; }
+  .area-bar .icon-btn { width: 32px; }
+}
+@media (pointer: coarse) {
+  #areas { scrollbar-width: none; }
 }
 @media (max-width: 395px) {
   .wrap { width: calc(100% - 24px); }

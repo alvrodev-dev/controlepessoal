@@ -1,0 +1,26 @@
+# Histórico de alterações
+
+## 3.0.0 — 27/12/2026
+
+### Áreas e planejamento
+
+- Barra de abas abaixo do cabeçalho com as áreas iniciais Projeto 2031, 5º BI AMV e Espiritual.
+- Criação, edição de nome, cor e ícone, reordenação e exclusão confirmada das áreas personalizadas. A primeira área permanece fixa.
+- Metas, filtros, indicadores de progresso, prazos, prioridades, histórico e objetivos de horas por área e semana.
+- Movimentação de metas entre áreas com os registros vinculados. A transferência semanal continua preservando o histórico de origem.
+- Pomodoro único por conta, com indicação da área e semana da sessão em andamento quando o usuário navega para outro contexto.
+
+### Dados e acesso
+
+- A leitura rejeita respostas sem revisão válida ou sem indicação do estado da migração. Os testes cobrem também a primeira abertura simultânea, conflitos de gravação e reconexão do Realtime.
+
+- Autenticação pelo Supabase com e-mail, senha, recuperação de senha e saída. Não há formulário de cadastro.
+- Tabelas relacionais, UUIDs, índices e políticas RLS por usuário em `supabase/schema.sql`. Leituras e gravações usam funções SQL com as permissões da conta autenticada.
+- Sincronização por Supabase Realtime e controle de revisão para recusar alterações concorrentes desatualizadas.
+- Migração opcional das versões locais 1 e 2, com validação de vínculos, transação, confirmação e preservação da cópia antiga. Backup JSON da conta inteira, sem credenciais.
+- O banco passa a ser a fonte única. A aplicação não funciona offline e não salva metas no navegador. Novas contas começam sem metas de exemplo.
+
+### Implantação
+
+- Configuração pública em `config.js` e cliente supabase-js com versão e integridade fixadas. A publicação continua estática e compatível com subpastas do GitHub Pages.
+- Adicionados testes do modelo e das políticas de isolamento. O README descreve o provisionamento, a migração, a publicação e as verificações em produção.

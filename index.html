@@ -4,11 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#040b18">
+  <meta name="referrer" content="no-referrer">
   <title>Projeto 2031</title>
   <link rel="icon" href="./assets/aj.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <script defer src="./config.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
+    integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
   <script defer src="./model.js"></script>
+  <script defer src="./cloud.js"></script>
   <script defer src="./app.js"></script>
+  <script defer src="./auth.js"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -35,8 +41,35 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z"/><path d="m9 12 2 2 4-5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+    <symbol id="i-case" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V4h8v3M2 12q10 4 20 0M12 13v3"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 4 13C-2 6 7 0 12 7c5-7 14-1 8 6z"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"/></symbol>
   </svg>
 
+  <section id="access" aria-label="Acesso à conta">
+    <div class="panel">
+      <div class="brand">
+        <img src="./assets/aj.svg" width="46" height="32" alt="AJ Solutions">
+        <h1>Projeto <span>2031</span></h1>
+      </div>
+      <form id="auth-form" method="post" hidden>
+        <label id="email-label">E-mail<input id="email" type="email" autocomplete="email" required></label>
+        <label id="password-label"><span>Senha</span><input id="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Entrar</button>
+        <button id="recover" type="button">Esqueci minha senha</button>
+      </form>
+      <p role="status" id="access-status">Conectando…</p>
+      <button id="retry" class="outline" hidden>Tentar novamente</button>
+      <button id="exit-access" class="outline" hidden>Sair da conta</button>
+    </div>
+  </section>
+
+  <div id="dashboard" hidden>
   <header>
     <div class="wrap topbar">
       <div class="brand">
@@ -49,11 +82,24 @@
         <button class="icon-btn" id="next" aria-label="Próxima semana" title="Próxima semana"><svg><use href="#i-right"/></svg></button>
         <button class="outline" id="today">Hoje</button>
       </nav>
-      <button class="icon-btn" id="settings" aria-label="Configurações e backup" title="Configurações e backup"><svg><use href="#i-settings"/></svg></button>
+      <div class="account-actions">
+        <span id="connection" role="status" aria-label="Conectando" title="Conectando"></span>
+        <button class="icon-btn" id="settings" aria-label="Configurações e backup" title="Configurações e backup"><svg><use href="#i-settings"/></svg></button>
+        <button class="icon-btn" id="logout" aria-label="Sair da conta" title="Sair da conta"><svg><use href="#i-logout"/></svg></button>
+      </div>
     </div>
   </header>
 
-  <main class="wrap">
+  <div class="area-bar">
+    <div class="wrap">
+      <div id="areas" role="tablist" aria-label="Áreas"></div>
+      <button class="icon-btn" id="new-area" title="Nova aba" aria-label="Nova aba"><svg><use href="#i-add"/></svg></button>
+      <button class="icon-btn" id="edit-area" title="Editar aba atual" aria-label="Editar aba atual"><svg><use href="#i-edit"/></svg></button>
+    </div>
+  </div>
+
+  <main>
+  <div class="wrap" role="tabpanel" id="workspace">
     <section class="goals" aria-labelledby="goals-title">
       <div class="between">
         <h2 id="goals-title">Metas da semana</h2>
@@ -100,6 +146,7 @@
           <select id="linked-goal" aria-label="Vincular a uma meta"></select>
           <svg><use href="#i-down"/></svg>
         </label>
+        <p id="timer-origin" hidden></p>
         <div class="timer-actions">
           <button id="start" class="primary"><svg><use href="#i-play"/></svg>Iniciar</button>
           <button class="outline" id="reset" aria-label="Reiniciar cronômetro" title="Reiniciar cronômetro"><svg><use href="#i-reset"/></svg></button>
@@ -123,11 +170,13 @@
         <button class="outline" id="manual"><svg><use href="#i-add"/></svg>Registrar tempo</button>
       </section>
     </div>
+  </div>
   </main>
 
   <div id="actions" popover="auto">
     <button data-action="edit"><svg><use href="#i-edit"/></svg>Editar meta</button>
-    <button data-action="move"><svg><use href="#i-move"/></svg>Transferir</button>
+    <button data-action="area"><svg><use href="#i-move"/></svg>Mover para outra aba</button>
+    <button data-action="move"><svg><use href="#i-forward"/></svg>Transferir de semana</button>
     <button data-action="delete" class="danger-text"><svg><use href="#i-trash"/></svg>Excluir</button>
   </div>
   <dialog id="modal" aria-labelledby="dialog-title">
@@ -137,6 +186,7 @@
     </div>
     <form id="form"></form>
   </dialog>
+  </div>
   <div id="notice" role="status"></div>
   <audio id="alert" preload="auto" src="./assets/alerta.wav"></audio>
 </body>
