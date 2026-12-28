@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 3.1.2
+
+- Corrigida a abertura do painel quando o Supabase retorna metas sem horário de início. O campo opcional aceita `null` e continua validando horários preenchidos. Sem alteração no SQL.
+
 ## 3.1.1
 
 - Horário de início opcional em metas únicas e recorrentes, preservado nas transferências e backups. Reaplique o `supabase/schema.sql` para adicionar `goals.start_time` e atualizar as funções de leitura e gravação.

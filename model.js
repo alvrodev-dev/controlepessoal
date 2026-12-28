@@ -274,7 +274,7 @@ function validData(data, legacy = false) {
         !date(g.start) || !date(g.due) || g.due < g.start ||
         typeof g.priority !== 'string' || !Object.hasOwn(PRIORITIES, g.priority) || !integer(g.minutes, 0, 10080) ||
         typeof g.done !== 'boolean' || typeof g.forwarded !== 'boolean') return false;
-    if (g.startTime !== undefined && (typeof g.startTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(g.startTime))) return false;
+    if (g.startTime != null && (typeof g.startTime !== 'string' || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(g.startTime))) return false;
     const rule = g.recurrence;
     if (rule != null && (!record(rule) || !validId(rule.id) || !integer(rule.days, 1, 127)
         || !date(rule.from) || rule.from > g.start || g.start !== g.due || monday(g.start) !== g.week

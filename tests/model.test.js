@@ -14,6 +14,18 @@ for (const file of ['model.js', 'cloud.js']) {
 const week = '2026-12-21';
 const minute = 60000;
 
+test('carrega metas sem horário retornadas pelo Supabase junto com metas agendadas', async () => {
+  const account = new model.Store({}, { id: model.crypto.randomUUID() });
+  const document = load();
+  model.transferGoals(document, document.goals);
+  document.goals[0].startTime = null;
+  document.goals[1].startTime = '08:30';
+  account.rpc = async () => ({ document, revision: 2, migrated: false, supportsStartTime: true });
+  const result = await account.read();
+  assert.equal(result.document.goals[0].startTime, undefined);
+  assert.equal(result.document.goals[1].startTime, '08:30');
+});
+
 test('horário opcional permanece no backup e na transferência semanal', () => {
   const data = load();
   data.goals[0].startTime = '07:30';
